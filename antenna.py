@@ -103,7 +103,7 @@ def check(site: dict, prev: dict, now: str) -> dict:
         entry["updated_at"] = now
         old=set(prev["text"].splitlines()); new=text.splitlines()
         added=[l for l in new if l not in old][:5]
-        entry["diff"] = " / ".join(added)[:300]
+        entry["diff"] = " / ".join(added)[:140]
     entry.setdefault("updated_at", None)
     entry["hash"] = new_hash
     entry["text"] = text[:20000]
@@ -129,7 +129,7 @@ def render(entries: list[dict], now_dt: datetime) -> None:
 <link rel="alternate" type="application/rss+xml" href="feed.xml">
 <style>body{{font-family:sans-serif;max-width:44em;margin:2em auto;padding:0 1em}}
 .when{{color:#666;font-variant-numeric:tabular-nums;margin-right:.6em}}
-.err{{color:#b00;font-size:.85em}}</style></head>
+.err{{color:#b00;font-size:.85em}}.diff{{color:#333;font-size:.85em;margin:.2em 0 .6em 8em;background:#f4f6f8;border:1px solid #d8dee6;border-radius:6px;padding:.4em .6em}}</style></head>
 <body><h1>アンテナ</h1><ul>
 {chr(10).join(rows)}
 </ul><p>最終チェック: {now_dt.astimezone(JST).strftime('%Y-%m-%d %H:%M')} JST</p></body></html>
