@@ -22,7 +22,7 @@ ROOT = Path(__file__).resolve().parent
 SITES = ROOT / "sites.json"
 STATE = ROOT / "state.json"
 DOCS = ROOT / "docs"
-USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36"
+USER_AGENT = "personal-antenna/1.0 (+https://github.com/)"
 
 
 def normalize(text: str, ignore: list[str]) -> str:
