@@ -44,6 +44,26 @@ def digest(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8", "replace")).hexdigest()
 
 
+def extract(body: str, is_feed: bool) -> str:
+    """Feed: item titles/links/dates only. HTML: visible text lines only."""
+    if is_feed:
+        items = re.findall(r"<(?:item|entry)\b.*?</(?:item|entry)>", body, flags=re.S|re.I)
+        lines=[]
+        for it in items[:20]:
+            for tag in ("title","link","guid","pubDate","published","updated","dc:date"):
+                m=re.search(rf"<{tag}[^>]*>(.*?)</{tag}>",it,flags=re.S|re.I)
+                if m: lines.append(re.sub(r"\s+"," ",html.unescape(re.sub(r"<[^>]+>","",m.group(1)))).strip())
+            m=re.search(r'<link[^>]+href="([^"]+)"',it)
+            if m: lines.append(m.group(1))
+        if lines: return "\n".join(lines)
+    text=re.sub(r"<!--.*?-->","",body,flags=re.S)
+    text=re.sub(r"<(script|style|noscript)\b.*?</\1>","",text,flags=re.S|re.I)
+    text=re.sub(r"<br\s*/?>|</(p|div|li|h[1-6]|tr)>","\n",text,flags=re.I)
+    text=html.unescape(re.sub(r"<[^>]+>"," ",text))
+    lines=[re.sub(r"\s+"," ",l).strip() for l in text.splitlines()]
+    return "\n".join(l for l in lines if len(l)>=2)
+
+
 def fetch(url: str, prev: dict) -> tuple[str | None, dict]:
     """Return (body or None if unchanged/304, response headers)."""
     req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
@@ -74,11 +94,19 @@ def check(site: dict, prev: dict, now: str) -> dict:
     if body is None:  # 304 Not Modified
         return entry
     entry.update({k: v for k, v in headers.items() if v})
-    new_hash = digest(normalize(body, site.get("ignore_regex", [])))
-    if prev.get("hash") and prev["hash"] != new_hash:
+    is_feed = bool(site.get("check_url"))
+    text = extract(body, is_feed)
+    for pattern in site.get("ignore_regex", []):
+        text = re.sub(pattern, "", text, flags=re.S)
+    new_hash = digest(text)
+    if prev.get("hash") and prev["hash"] != new_hash and prev.get("text"):
         entry["updated_at"] = now
-    entry.setdefault("updated_at", None)  # first sight = baseline, not "new"
+        old=set(prev["text"].splitlines()); new=text.splitlines()
+        added=[l for l in new if l not in old][:5]
+        entry["diff"] = " / ".join(added)[:300]
+    entry.setdefault("updated_at", None)
     entry["hash"] = new_hash
+    entry["text"] = text[:20000]
     return entry
 
 
@@ -93,7 +121,8 @@ def render(entries: list[dict], now_dt: datetime) -> None:
         rows.append(
             f'<li><span class="when">{html.escape(when)}</span> '
             f'<a href="{html.escape(e["url"], quote=True)}">'
-            f'{html.escape(e["name"])}</a>{grp}{err}</li>')
+            f'{html.escape(e["name"])}</a>{grp}{err}'
+            + (f'<div class="diff">{html.escape(e["diff"])}</div>' if e.get('diff') else '') + '</li>')
     page = f"""<!DOCTYPE html>
 <html lang="ja"><head><meta charset="utf-8">
 <title>アンテナ</title>
