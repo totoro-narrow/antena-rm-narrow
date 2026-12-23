@@ -11,6 +11,7 @@ import html
 import json
 import re
 import sys
+import time
 import urllib.error
 import urllib.request
 from datetime import datetime, timedelta, timezone
@@ -134,6 +135,7 @@ def main() -> int:
         entries.append(entry)
         mark = "ERR " if entry["error"] else ("UPD " if entry.get("updated_at") == now else "    ")
         print(f"{mark}{site['name']}")
+        time.sleep(2)
     STATE.write_text(json.dumps({e["url"]: e for e in entries},
                                  ensure_ascii=False, indent=2) + "\n",
                      encoding="utf-8")
