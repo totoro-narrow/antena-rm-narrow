@@ -13,7 +13,7 @@ import re
 import sys
 import urllib.error
 import urllib.request
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from email.utils import format_datetime
 from pathlib import Path
 from xml.sax.saxutils import escape as xml_escape
@@ -23,6 +23,11 @@ SITES = ROOT / "sites.json"
 STATE = ROOT / "state.json"
 DOCS = ROOT / "docs"
 USER_AGENT = "personal-antenna/1.0 (+https://github.com/)"
+JST = timezone(timedelta(hours=9), "JST")
+
+
+def jst(iso: str) -> str:
+    return datetime.fromisoformat(iso).astimezone(JST).strftime("%Y-%m-%d %H:%M")
 
 
 def normalize(text: str, ignore: list[str]) -> str:
@@ -81,7 +86,7 @@ def render(entries: list[dict], now_dt: datetime) -> None:
     ordered = sorted(entries, key=lambda e: e.get("updated_at") or "", reverse=True)
     rows = []
     for e in ordered:
-        when = e.get("updated_at") or "（初回確認のみ）"
+        when = jst(e["updated_at"]) if e.get("updated_at") else "（初回確認のみ）"
         err = f' <span class="err">取得エラー</span>' if e.get("error") else ""
         grp = f' <span class="grp">{html.escape(e.get("group",""))}</span>' if e.get("group") else ""
         rows.append(
@@ -97,7 +102,7 @@ def render(entries: list[dict], now_dt: datetime) -> None:
 .err{{color:#b00;font-size:.85em}}</style></head>
 <body><h1>アンテナ</h1><ul>
 {chr(10).join(rows)}
-</ul><p>最終チェック: {now_dt.isoformat(timespec='seconds')}</p></body></html>
+</ul><p>最終チェック: {now_dt.astimezone(JST).strftime('%Y-%m-%d %H:%M')} JST</p></body></html>
 """
     (DOCS / "index.html").write_text(page, encoding="utf-8")
 
