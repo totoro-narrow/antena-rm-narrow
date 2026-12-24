@@ -726,4 +726,270 @@
   },
   {
     "name": "ローカル駅の坪庭",
-    "url": "https://teramatiisejosai.travel.co
+    "url": "https://teramatiisejosai.travel.coocan.jp/index.htm",
+    "group": "31_実物系"
+  },
+  {
+    "name": "地方私鉄 1960年代の回想",
+    "url": "https://umemado.blogspot.com/",
+    "group": "31_実物系",
+    "check_url": "https://umemado.blogspot.com/feeds/posts/default"
+  },
+  {
+    "name": "津島軽便堂写真館",
+    "url": "https://tsushima-keibendo.a.la9.jp/index.html",
+    "group": "31_実物系"
+  },
+  {
+    "name": "りんてつ倶楽部 作業日報 ",
+    "url": "https://rtclub.blog.fc2.com/",
+    "group": "31_実物系",
+    "check_url": "https://rtclub.blog.fc2.com/?xml"
+  },
+  {
+    "name": "せんろ商会なブログ",
+    "url": "http://senro.cocolog-nifty.com/blog/",
+    "group": "31_実物系",
+    "check_url": "http://senro.cocolog-nifty.com/blog/atom.xml"
+  },
+  {
+    "name": "Construction in Waterloo",
+    "url": "http://akubilr.asablo.jp/blog/",
+    "group": "00_ナローゲージ系"
+  },
+  {
+    "name": "ロクハン",
+    "url": "http://www.rokuhan.com/",
+    "group": "メーカー・ショップ系"
+  },
+  {
+    "name": "ペーパーキットの企画、製造、販売 - 梅桜堂",
+    "url": "https://www.baiodo.com/",
+    "group": "メーカー・ショップ系"
+  },
+  {
+    "name": "はぐろぐ",
+    "url": "http://hagurumaya.blog.fc2.com/",
+    "group": "メーカー・ショップ系"
+  },
+  {
+    "name": "鉄道模型店 Models IMON",
+    "url": "http://www.imon.co.jp/",
+    "group": "メーカー・ショップ系"
+  },
+  {
+    "name": "道楽ぼーず",
+    "url": "http://dourakubozu.web.fc2.com/",
+    "group": "メーカー・ショップ系"
+  },
+  {
+    "name": "コメットモケイ通信",
+    "url": "https://cometmokei.blog.fc2.com/",
+    "group": "メーカー・ショップ系"
+  },
+  {
+    "name": "アルモデル",
+    "url": "http://www.arumo.com/",
+    "group": "メーカー・ショップ系"
+  },
+  {
+    "name": "エコーモデルOfficial Web Site",
+    "url": "http://www.echomodel.com/",
+    "group": "メーカー・ショップ系"
+  },
+  {
+    "name": "エコーモデルOfficial Web Site",
+    "url": "https://www.echomodel.com/index.php?%E6%9B%B4%E6%96%B0%E6%83%85%E5%A0%B1",
+    "group": "メーカー・ショップ系"
+  },
+  {
+    "name": "ホビーメイトオカ",
+    "url": "http://hobbymate-oka.sakura.ne.jp/",
+    "group": "メーカー・ショップ系"
+  },
+  {
+    "name": "あおぞら電車 ",
+    "url": "https://aozoradensya.cart.fc2.com/",
+    "group": "メーカー・ショップ系"
+  },
+  {
+    "name": "sugiyamamokei2のブログ",
+    "url": "http://ameblo.jp/sugiyamamokei2/",
+    "group": "メーカー・ショップ系"
+  },
+  {
+    "name": "Modellwagen Spezialkrafte",
+    "url": "http://www.modellwagen.com/",
+    "group": "メーカー・ショップ系"
+  },
+  {
+    "name": "鉄道模型の設計，製造，販売　アルモデル",
+    "url": "https://arumo.a.la9.jp/",
+    "group": "メーカー・ショップ系"
+  },
+  {
+    "name": "伊藤ワークス | 鉄道模型　森林鉄道　ＨＯナロー",
+    "url": "https://ito-works.wixsite.com/modelito",
+    "group": "メーカー・ショップ系"
+  },
+  {
+    "name": "KATO",
+    "url": "http://www.katomodels.com/",
+    "group": "メーカー・ショップ系"
+  },
+  {
+    "name": "Ｇ scale shop-Models Shima",
+    "url": "http://www.45mm.jp/index.html",
+    "group": "メーカー・ショップ系"
+  },
+  {
+    "name": "車輌と制御のコスミックRM",
+    "url": "https://www.eonet.ne.jp/~cosmic-rm/",
+    "group": "メーカー・ショップ系"
+  },
+  {
+    "name": "ナローゲージショップ Yahoo!店",
+    "url": "http://store.shopping.yahoo.co.jp/narrow-gauge-shop/index.html",
+    "group": "メーカー・ショップ系"
+  },
+  {
+    "name": "伊藤ワークス Ownd",
+    "url": "https://ito-works.amebaownd.com/",
+    "group": "メーカー・ショップ系"
+  },
+  {
+    "name": "モーリン株式会社",
+    "url": "http://www.morin.jp/",
+    "group": "メーカー・ショップ系"
+  },
+  {
+    "name": "HAKUモデリング",
+    "url": "https://haku-modeling.seesaa.net/",
+    "group": "メーカー・ショップ系"
+  },
+  {
+    "name": "ナローガレージ",
+    "url": "http://www.narrow-garage.com/",
+    "group": "メーカー・ショップ系"
+  },
+  {
+    "name": "[箱根模型工房クラフト] ガーデンレイルウェイ・カフェと模型制作工房の運営",
+    "url": "http://www.craft-s.com/blog",
+    "group": "メーカー・ショップ系"
+  },
+  {
+    "name": "KIHA 鉄道模型ペーパーシート",
+    "url": "http://www.cab-inc.jp/index.html",
+    "group": "メーカー・ショップ系"
+  },
+  {
+    "name": "KIHA 鉄道模型ペーパーシート",
+    "url": "http://www.cab-inc.jp/index.html#",
+    "group": "メーカー・ショップ系"
+  },
+  {
+    "name": "ワールド工芸",
+    "url": "http://www.world-kougei.com/",
+    "group": "メーカー・ショップ系"
+  },
+  {
+    "name": "Moso Factory",
+    "url": "http://mosofactory.web.fc2.com/index.html",
+    "group": "メーカー・ショップ系"
+  },
+  {
+    "name": "TRAZMODEL",
+    "url": "https://trazmodel.official.ec/",
+    "group": "メーカー・ショップ系"
+  },
+  {
+    "name": "津川洋行　鉄道模型",
+    "url": "http://www.tgw.co.jp/train/",
+    "group": "メーカー・ショップ系"
+  },
+  {
+    "name": "浅間模型   製品情報",
+    "url": "http://blog.livedoor.jp/tetsudoseinen-asamamokei/",
+    "group": "メーカー・ショップ系"
+  },
+  {
+    "name": "ペアーハンズブログ",
+    "url": "https://pairhands.hatenablog.com/",
+    "group": "メーカー・ショップ系"
+  },
+  {
+    "name": "Hakuモデリング",
+    "url": "https://haku-modeling.fc2.net/",
+    "group": "メーカー・ショップ系"
+  },
+  {
+    "name": "今日もＮＧ",
+    "url": "http://narrowgarage.cocolog-nifty.com/blog/?keuka",
+    "group": "メーカー・ショップ系"
+  },
+  {
+    "name": "IORI工房",
+    "url": "http://iorikoubou.com/",
+    "group": "メーカー・ショップ系"
+  },
+  {
+    "name": "今日もＮＧ",
+    "url": "http://narrowgarage.cocolog-nifty.com/blog/",
+    "group": "メーカー・ショップ系"
+  },
+  {
+    "name": "さかつう Blog",
+    "url": "http://sakatsublog.cocolog-nifty.com/blog/",
+    "group": "メーカー・ショップ系"
+  },
+  {
+    "name": "トミーテック　ジオコレ",
+    "url": "http://www.tomytec.co.jp/diocolle/index.html",
+    "group": "メーカー・ショップ系"
+  },
+  {
+    "name": "　＋　燿　銘　堂　＋　",
+    "url": "http://youmeidou.jp/index.html",
+    "group": "メーカー・ショップ系"
+  },
+  {
+    "name": "MsCOLLECTION Web site",
+    "url": "http://www.mscollection.net/",
+    "group": "メーカー・ショップ系"
+  },
+  {
+    "name": "Sea Lion工房",
+    "url": "http://sealionworks.nobu-naga.net/",
+    "group": "メーカー・ショップ系"
+  },
+  {
+    "name": "銘わぁくす",
+    "url": "http://mayworks.web.fc2.com/",
+    "group": "メーカー・ショップ系"
+  },
+  {
+    "name": "東葛飾工房ブログ",
+    "url": "http://blog.livedoor.jp/higashikatushika/",
+    "group": "メーカー・ショップ系"
+  },
+  {
+    "name": "みにちゅあーとブログ ",
+    "url": "http://blog.livedoor.jp/sankei_miniatuart/",
+    "group": "メーカー・ショップ系"
+  },
+  {
+    "name": "はぐるまや模型店",
+    "url": "http://www.ne.jp/asahi/bunkasyo/hagurumaya/hagurumaya/index.html",
+    "group": "メーカー・ショップ系"
+  },
+  {
+    "name": "里山工房のホームページ123",
+    "url": "http://satoyama.in/",
+    "group": "メーカー・ショップ系"
+  },
+  {
+    "name": "浜頓別軌道 ＢＢＳ",
+    "url": "http://www.onsenfan.com/bbs/index.htm?uid=l1ijqo0pzdj",
+    "group": "その他"
+  }
+]
