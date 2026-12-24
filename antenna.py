@@ -73,8 +73,15 @@ def fetch(url: str, prev: dict) -> tuple[str | None, dict]:
         req.add_header("If-Modified-Since", prev["last_modified"])
     try:
         with urllib.request.urlopen(req, timeout=30) as res:
-            charset = res.headers.get_content_charset() or "utf-8"
-            body = res.read().decode(charset, "replace")
+            raw = res.read()
+            charset = res.headers.get_content_charset()
+            if not charset:
+                m = re.search(rb'charset=["\']?([\w-]+)', raw[:4096], re.I)
+                charset = m.group(1).decode() if m else "utf-8"
+            try:
+                body = raw.decode(charset)
+            except (LookupError, UnicodeDecodeError):
+                body = raw.decode("cp932", "replace")
             return body, {"etag": res.headers.get("ETag"),
                           "last_modified": res.headers.get("Last-Modified")}
     except urllib.error.HTTPError as e:
@@ -99,7 +106,14 @@ def check(site: dict, prev: dict, now: str) -> dict:
     for pattern in site.get("ignore_regex", []):
         text = re.sub(pattern, "", text, flags=re.S)
     new_hash = digest(text)
-    if prev.get("hash") and prev["hash"] != new_hash and prev.get("text"):
+    # 文字コード判定を入れた直後は、旧stateの文字化けテキストと
+    # 正しく読めたテキストが食い違って全件「更新」になる。
+    # 旧テキストに置換文字があり新テキストに無ければ移行とみなし、
+    # updated_at/diffは据え置いてhash/textだけ更新する。
+    charset_migration = ("\ufffd" in (prev.get("text") or "")
+                         and "\ufffd" not in text)
+    if (prev.get("hash") and prev["hash"] != new_hash and prev.get("text")
+            and not charset_migration):
         entry["updated_at"] = now
         old=set(prev["text"].splitlines()); new=text.splitlines()
         added=[l for l in new if l not in old][:5]
@@ -127,9 +141,9 @@ def render(entries: list[dict], now_dt: datetime) -> None:
 <html lang="ja"><head><meta charset="utf-8">
 <title>アンテナ</title>
 <link rel="alternate" type="application/rss+xml" href="feed.xml">
-<style>body{{font-family:sans-serif;max-width:44em;margin:2em auto;padding:0 1em}}
+<style>body{{font-family:sans-serif;max-width:44em;margin:2em auto;padding:0 1em;box-sizing:border-box}}@media(max-width:44em){{body{{max-width:100%;margin:1em auto}}}}
 .when{{color:#666;font-variant-numeric:tabular-nums;margin-right:.6em}}
-.err{{color:#b00;font-size:.85em}}.diff{{color:#333;font-size:.85em;margin:.2em 0 .6em 8em;background:#f4f6f8;border:1px solid #d8dee6;border-radius:6px;padding:.4em .6em}}</style></head>
+.err{{color:#b00;font-size:.85em}}.diff{{color:#333;font-size:.85em;margin:.2em 0 .6em 0;background:#f4f6f8;border:1px solid #d8dee6;border-radius:6px;padding:.4em .6em}}</style></head>
 <body><h1>アンテナ</h1><ul>
 {chr(10).join(rows)}
 </ul><p>最終チェック: {now_dt.astimezone(JST).strftime('%Y-%m-%d %H:%M')} JST</p></body></html>
