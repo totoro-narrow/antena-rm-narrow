@@ -726,35 +726,4 @@
   },
   {
     "name": "ローカル駅の坪庭",
-    "url": "https://teramatiisejosai.travel.coocan.jp/index.htm",
-    "group": "31_実物系"
-  },
-  {
-    "name": "地方私鉄 1960年代の回想",
-    "url": "https://umemado.blogspot.com/",
-    "group": "31_実物系",
-    "check_url": "https://umemado.blogspot.com/feeds/posts/default"
-  },
-  {
-    "name": "津島軽便堂写真館",
-    "url": "https://tsushima-keibendo.a.la9.jp/index.html",
-    "group": "31_実物系"
-  },
-  {
-    "name": "りんてつ倶楽部 作業日報 ",
-    "url": "https://rtclub.blog.fc2.com/",
-    "group": "31_実物系",
-    "check_url": "https://rtclub.blog.fc2.com/?xml"
-  },
-  {
-    "name": "せんろ商会なブログ",
-    "url": "http://senro.cocolog-nifty.com/blog/",
-    "group": "31_実物系",
-    "check_url": "http://senro.cocolog-nifty.com/blog/atom.xml"
-  },
-  {
-    "name": "Construction in Waterloo",
-    "url": "http://akubilr.asablo.jp/blog/",
-    "group": "00_ナローゲージ系"
-  }
-]
+    "url": "https://teramatiisejosai.travel.co
