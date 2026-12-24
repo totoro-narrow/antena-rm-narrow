@@ -138,7 +138,7 @@ def render(entries: list[dict], now_dt: datetime) -> None:
             f'{html.escape(e["name"])}</a>{grp}{err}'
             + (f'<div class="diff">{html.escape(e["diff"])}</div>' if e.get('diff') else '') + '</li>')
     page = f"""<!DOCTYPE html>
-<html lang="ja"><head><meta charset="utf-8">
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>アンテナ</title>
 <link rel="alternate" type="application/rss+xml" href="feed.xml">
 <style>body{{font-family:sans-serif;max-width:44em;margin:2em auto;padding:0 1em;box-sizing:border-box}}@media(max-width:44em){{body{{max-width:100%;margin:1em auto}}}}
