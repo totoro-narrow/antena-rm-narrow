@@ -44,6 +44,21 @@ def digest(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8", "replace")).hexdigest()
 
 
+# 2026-12-24 16:26のrunで先頭に来たカウンタ系の誤判定対策。
+# 観測した形だけを狭く除く（一般的な数字行は消さない）。
+VOLATILE_PATTERNS = [
+    r"\btotal:\s*\d[\d,]*\s+today:\s*\d[\d,]*\s+yesterday:\s*\d[\d,]*",
+    r"\ba:\d+\s+t:\d+\s+y:\d+\b",
+]
+
+
+def strip_volatile(text: str) -> str:
+    for pattern in VOLATILE_PATTERNS:
+        text = re.sub(pattern, "", text, flags=re.I)
+    lines = [re.sub(r"\s+", " ", line).strip() for line in text.splitlines()]
+    return "\n".join(line for line in lines if line)
+
+
 def extract(body: str, is_feed: bool) -> str:
     """Feed: item titles/links/dates only. HTML: visible text lines only."""
     if is_feed:
@@ -105,6 +120,7 @@ def check(site: dict, prev: dict, now: str) -> dict:
     text = extract(body, is_feed)
     for pattern in site.get("ignore_regex", []):
         text = re.sub(pattern, "", text, flags=re.S)
+    text = strip_volatile(text)
     new_hash = digest(text)
     # 文字コード判定を入れた直後は、旧stateの文字化けテキストと
     # 正しく読めたテキストが食い違って全件「更新」になる。
@@ -112,8 +128,19 @@ def check(site: dict, prev: dict, now: str) -> dict:
     # updated_at/diffは据え置いてhash/textだけ更新する。
     charset_migration = ("\ufffd" in (prev.get("text") or "")
                          and "\ufffd" not in text)
+    # カウンタ除去を入れた直後も、旧stateのカウンタ入りテキストと
+    # 食い違って誤更新になる。旧テキストにも同じ除去を掛けて
+    # 一致する、または消えた行がカウンタ行だけなら移行とみなす。
+    prev_text = prev.get("text") or ""
+    counter_migration = bool(prev_text) and (
+        strip_volatile(prev_text) == text
+        or (not [line for line in text.splitlines()
+                 if line not in set(prev_text.splitlines())]
+            and all(strip_volatile(line) == ""
+                    for line in prev_text.splitlines()
+                    if line not in set(text.splitlines()))))
     if (prev.get("hash") and prev["hash"] != new_hash and prev.get("text")
-            and not charset_migration):
+            and not charset_migration and not counter_migration):
         entry["updated_at"] = now
         old=set(prev["text"].splitlines()); new=text.splitlines()
         added=[l for l in new if l not in old][:5]
