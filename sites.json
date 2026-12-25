@@ -760,7 +760,8 @@
   {
     "name": "ロクハン",
     "url": "http://www.rokuhan.com/",
-    "group": "メーカー・ショップ系"
+    "group": "メーカー・ショップ系",
+    "check_url": "https://rokuhan.com/feed/"
   },
   {
     "name": "ペーパーキットの企画、製造、販売 - 梅桜堂",
