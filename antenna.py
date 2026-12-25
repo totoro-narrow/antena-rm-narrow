@@ -13,6 +13,7 @@ import re
 import sys
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from datetime import datetime, timedelta, timezone
 from email.utils import format_datetime
@@ -119,18 +120,82 @@ def fetch(url: str, prev: dict) -> tuple[str | None, dict]:
         raise
 
 
+def discover_feed(body: str, base_url: str) -> str | None:
+    """HTMLのheadが宣言するRSS/AtomフィードURLを返す。
+
+    2026-12-25追加。ロクハンのようにトップページにランダム抽出欄が
+    あるサイトはHTML比較だと毎回誤更新になるが、RSSを宣言して
+    いるサイトはそちらで判定すれば済む。sites.jsonへの個別指定
+    (check_url)なしで済ませるため、宣言を自動で拾う。
+    WordPressはコメントフィードも宣言するので除外する。
+    """
+    for tag in re.findall(r"<link\b[^>]*>", body, flags=re.I):
+        attrs = dict(re.findall(r'(\w+)\s*=\s*"([^"]*)"', tag))
+        attrs.update(dict(re.findall(r"(\w+)\s*=\s*'([^']*)'", tag)))
+        if "alternate" not in attrs.get("rel", "").lower():
+            continue
+        if attrs.get("type", "").lower() not in (
+                "application/rss+xml", "application/atom+xml"):
+            continue
+        href = attrs.get("href", "")
+        title = attrs.get("title", "")
+        if not href or "comment" in href.lower() or "コメント" in title:
+            continue
+        return urllib.parse.urljoin(base_url, html.unescape(href))
+    return None
+
+
 def check(site: dict, prev: dict, now: str) -> dict:
     entry = dict(prev)
     entry.update(name=site["name"], url=site["url"], group=site.get("group",""), checked_at=now, error=None)
+    # 判定材料(basis): check_url指定 / 自動発見RSS(feed) / HTML本文。
+    # 発見したRSS URLはstateのfeed_urlにキャッシュし、普段はRSSだけ
+    # 読む(HTML+RSSの2回取得は初回とRSS失敗時の再発見だけ)。
+    # RSS宣言が無いサイトは毎回HTMLを読むので、その都度宣言も探す
+    # (後からRSSを始めたサイトも自動で切り替わる)。
+    prev_basis = prev.get("basis") or ("check_url" if site.get("check_url") else "html")
     try:
-        body, headers = fetch(site.get("check_url") or site["url"], prev)  # check_url=RSS等、表示はurl
+        if site.get("check_url"):
+            basis, is_feed = "check_url", True
+            body, headers = fetch(site["check_url"], prev)
+        elif prev.get("feed_url"):
+            basis, is_feed = "feed", True
+            try:
+                body, headers = fetch(prev["feed_url"], prev)
+            except Exception:
+                # RSSが移転した可能性。HTMLから再発見を試みる。
+                page, _ = fetch(site["url"], {})
+                found = discover_feed(page, site["url"]) if page else None
+                if not found or found == prev["feed_url"]:
+                    raise
+                entry["feed_url"] = found
+                time.sleep(2)
+                body, headers = fetch(found, {})
+        else:
+            body, headers = fetch(site["url"], prev)
+            if body is None:  # 304 Not Modified
+                return entry
+            found = discover_feed(body, site["url"])
+            if found:
+                basis, is_feed = "feed", True
+                entry["feed_url"] = found
+                time.sleep(2)
+                body, headers = fetch(found, {})
+            else:
+                basis, is_feed = "html", False
     except Exception as e:  # keep previous hash/time; just note the error
         entry["error"] = f"{type(e).__name__}: {e}"
         return entry
     if body is None:  # 304 Not Modified
         return entry
+    if basis != prev_basis:
+        # 判定材料が変わった回は旧テキストと比較できない。
+        # 移行としてhash/textだけ差し替え、更新扱いにしない。
+        # 旧対象のETag/Last-Modifiedも無効なので捨てる。
+        entry.pop("etag", None)
+        entry.pop("last_modified", None)
+    entry["basis"] = basis
     entry.update({k: v for k, v in headers.items() if v})
-    is_feed = bool(site.get("check_url"))
     text = extract(body, is_feed)
     if not is_feed and ERROR_BODY_RE.match(text.strip()):
         entry["error"] = f"error body: {text.strip()[:80]}"
@@ -157,6 +222,7 @@ def check(site: dict, prev: dict, now: str) -> dict:
                     for line in prev_text.splitlines()
                     if line not in set(text.splitlines()))))
     if (prev.get("hash") and prev["hash"] != new_hash and prev.get("text")
+            and basis == prev_basis
             and not charset_migration and not counter_migration):
         entry["updated_at"] = now
         old=set(prev["text"].splitlines()); new=text.splitlines()
