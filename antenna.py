@@ -46,10 +46,24 @@ def digest(text: str) -> str:
 
 # 2026-12-24 16:26のrunで先頭に来たカウンタ系の誤判定対策。
 # 観測した形だけを狭く除く（一般的な数字行は消さない）。
+# 2026-12-25朝追加: TRAZMODELの「JPY 9,500(USD 58.67)」は
+# 為替換算のUSD部分だけが日々動くので、括弧内だけ除く。
+# JPY価格そのものの変更は従来どおり検知する。
 VOLATILE_PATTERNS = [
     r"\btotal:\s*\d[\d,]*\s+today:\s*\d[\d,]*\s+yesterday:\s*\d[\d,]*",
     r"\ba:\d+\s+t:\d+\s+y:\d+\b",
+    r"\(\s*USD\s*[\d,]+(?:\.\d+)?\s*\)",
 ]
+
+# 2026-12-24 22:16のrunで浜頓別軌道BBSが「Internal Server Error」
+# という本文を200で返し、更新として検知された。エラー本文は
+# 更新ではなく取得エラーとして扱い、旧stateを上書きしない
+# （復旧時に再び「更新」になるのも防ぐ）。
+ERROR_BODY_RE = re.compile(
+    r"^(?:\d{3}\s+)?(?:internal server error|service unavailable|"
+    r"bad gateway|gateway time-?out)\.?$",
+    re.I,
+)
 
 
 def strip_volatile(text: str) -> str:
@@ -118,6 +132,9 @@ def check(site: dict, prev: dict, now: str) -> dict:
     entry.update({k: v for k, v in headers.items() if v})
     is_feed = bool(site.get("check_url"))
     text = extract(body, is_feed)
+    if not is_feed and ERROR_BODY_RE.match(text.strip()):
+        entry["error"] = f"error body: {text.strip()[:80]}"
+        return entry
     for pattern in site.get("ignore_regex", []):
         text = re.sub(pattern, "", text, flags=re.S)
     text = strip_volatile(text)
@@ -204,6 +221,8 @@ def main() -> int:
     except Exception:
         ip = "unknown"
     print(f"runner IP: {ip}")
+    with open(ROOT / "ip_log.txt", "a", encoding="utf-8") as f:
+        f.write(f"{datetime.now(timezone.utc).isoformat()} {ip}\n")
     entries = []
     for site in sites:
         entry = check(site, state.get(site["url"], {}), now)
