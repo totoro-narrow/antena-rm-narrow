@@ -66,6 +66,28 @@ ERROR_BODY_RE = re.compile(
     re.I,
 )
 
+# 2026-12-26 16:15のrunでは同じ浜頓別軌道BBSが
+# 「Forbidden -403- / InternalServerError / Home / (C) ...」という
+# 短いエラー本文を返し、上の全体一致では拾えず更新扱いになった。
+# 短い本文の冒頭行にエラー文言がある場合もエラー本文とみなす。
+# 長い通常ページが文中でこれらの語に触れる場合は対象にしない。
+ERROR_PHRASE_RE = re.compile(
+    r"forbidden\s*-?\s*403|internal\s*server\s*error|"
+    r"internalservererror|service unavailable|bad gateway|"
+    r"gateway time-?out",
+    re.I,
+)
+
+
+def is_error_body(text: str) -> bool:
+    text = text.strip()
+    if ERROR_BODY_RE.match(text):
+        return True
+    if len(text) > 300:
+        return False
+    head = "\n".join(text.splitlines()[:3])
+    return bool(ERROR_PHRASE_RE.search(head))
+
 
 def strip_volatile(text: str) -> str:
     for pattern in VOLATILE_PATTERNS:
@@ -250,8 +272,14 @@ def check(site: dict, prev: dict, now: str) -> dict:
     entry["basis"] = basis
     entry.update({k: v for k, v in headers.items() if v})
     text = extract(body, is_feed)
-    if not is_feed and ERROR_BODY_RE.match(text.strip()):
+    if not is_feed and is_error_body(text):
         entry["error"] = f"error body: {text.strip()[:80]}"
+        if is_error_body(prev.get("text") or ""):
+            # 前回すでにエラー本文でstateを上書きし、誤って
+            # updated_at/diffが付いている場合はその誤更新表示を消す。
+            # 本来の最終更新時刻は失われているのでNoneに戻す。
+            entry["updated_at"] = None
+            entry["diff"] = ""
         return entry
     for pattern in site.get("ignore_regex", []):
         text = re.sub(pattern, "", text, flags=re.S)
@@ -283,10 +311,18 @@ def check(site: dict, prev: dict, now: str) -> dict:
         _old_lines == _new_lines
         or (all(line in set(_new_lines) for line in _old_lines)
             and _new_lines and _old_lines[0] == _new_lines[0]))
+    # 旧stateがエラー本文で上書きされていた場合、正常ページへの
+    # 復旧自体は更新ではない。誤って付いたupdated_at/diffも消す。
+    # 復旧runと重なった本物の更新は1回見送りになる。
+    error_body_migration = not is_feed and is_error_body(prev_text)
+    if error_body_migration:
+        entry["updated_at"] = None
+        entry["diff"] = ""
     if (prev.get("hash") and prev["hash"] != new_hash and prev.get("text")
             and basis == prev_basis
             and not charset_migration
-            and not date_migration):
+            and not date_migration
+            and not error_body_migration):
         entry["updated_at"] = now
         old=set(prev["text"].splitlines()); new=text.splitlines()
         added=[l for l in new if l not in old][:5]
