@@ -257,23 +257,19 @@ def check(site: dict, prev: dict, now: str) -> dict:
         text = re.sub(pattern, "", text, flags=re.S)
     text = strip_volatile(text)
     new_hash = digest(text)
-    # 文字コード判定を入れた直後は、旧stateの文字化けテキストと
-    # 正しく読めたテキストが食い違って全件「更新」になる。
+    # 過渡的な移行ガードは役目が終わったら順次消す。
+    # - カウンタ移行ガードは2026-12-26に削除済み(旧stateに
+    #   カウンタ入りテキストが残っていないことを確認)。
+    # - charset移行ガード: 文字化けテキストが残る2サイト
+    #   (ローカル駅の坪庭/燿銘堂、取得エラー継続中)が一度
+    #   正常取得できたら削除してよい。
+    # - 日時/本文移行ガード: フィード判定サイト全件が本文版で
+    #   一度成功したら削除してよい。
     # 旧テキストに置換文字があり新テキストに無ければ移行とみなし、
     # updated_at/diffは据え置いてhash/textだけ更新する。
     charset_migration = ("\ufffd" in (prev.get("text") or "")
                          and "\ufffd" not in text)
-    # カウンタ除去を入れた直後も、旧stateのカウンタ入りテキストと
-    # 食い違って誤更新になる。旧テキストにも同じ除去を掛けて
-    # 一致する、または消えた行がカウンタ行だけなら移行とみなす。
     prev_text = prev.get("text") or ""
-    counter_migration = bool(prev_text) and (
-        strip_volatile(prev_text) == text
-        or (not [line for line in text.splitlines()
-                 if line not in set(prev_text.splitlines())]
-            and all(strip_volatile(line) == ""
-                    for line in prev_text.splitlines()
-                    if line not in set(text.splitlines()))))
     # 日時タグを外して本文を取り込んだ直後も、旧stateの日時行入り・
     # 本文なしテキストと食い違ってフィード判定サイトが一斉に誤更新に
     # なる。旧テキストの日時行以外の全行が新テキストに残っていて、
@@ -289,14 +285,17 @@ def check(site: dict, prev: dict, now: str) -> dict:
             and _new_lines and _old_lines[0] == _new_lines[0]))
     if (prev.get("hash") and prev["hash"] != new_hash and prev.get("text")
             and basis == prev_basis
-            and not charset_migration and not counter_migration
+            and not charset_migration
             and not date_migration):
         entry["updated_at"] = now
         old=set(prev["text"].splitlines()); new=text.splitlines()
         added=[l for l in new if l not in old][:5]
         # フィードは先頭の変更行から3行まで(新規投稿ならタイトル、
-        # 本文修正なら変更された本文行が出る)。
-        entry["diff"] = " / ".join(added[:3] if is_feed else added)[:240]
+        # 本文修正なら変更された本文行が出る)。URLやid行は表示に
+        # 入れない(パーセントエンコードされた長いURLが枠を突き破る)。
+        shown = [l for l in added
+                 if not re.match(r"(?:https?://|tag:)", l)]
+        entry["diff"] = " / ".join(shown[:3] if is_feed else shown)[:240]
     entry.setdefault("updated_at", None)
     entry["hash"] = new_hash
     entry["text"] = text[:20000]
@@ -322,7 +321,7 @@ def render(entries: list[dict], now_dt: datetime) -> None:
 <link rel="alternate" type="application/rss+xml" href="feed.xml">
 <style>body{{font-family:sans-serif;max-width:44em;margin:2em auto;padding:0 1em;box-sizing:border-box}}@media(max-width:44em){{body{{max-width:100%;margin:1em auto}}}}
 .when{{color:#666;font-variant-numeric:tabular-nums;margin-right:.6em}}
-.err{{color:#b00;font-size:.85em}}.diff{{color:#333;font-size:.85em;margin:.2em 0 .6em 0;background:#f4f6f8;border:1px solid #d8dee6;border-radius:6px;padding:.4em .6em}}</style></head>
+.err{{color:#b00;font-size:.85em}}.diff{{color:#333;font-size:.85em;margin:.2em 0 .6em 0;background:#f4f6f8;border:1px solid #d8dee6;border-radius:6px;padding:.4em .6em;overflow-wrap:anywhere}}</style></head>
 <body><h1>アンテナ</h1><ul>
 {chr(10).join(rows)}
 </ul><p>最終チェック: {now_dt.astimezone(JST).strftime('%Y-%m-%d %H:%M')} JST</p></body></html>
