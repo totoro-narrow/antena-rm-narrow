@@ -74,17 +74,63 @@ def strip_volatile(text: str) -> str:
     return "\n".join(line for line in lines if line)
 
 
+# 2026-12-26追加: ココログRSS1.0は内容が変わらなくても再発行で
+# dc:dateだけ変わる(Toro観測)。実際12-26 03:59のrunで「汽車をつくる」
+# が日時行だけの差分で先頭に来ていた。ただしその回は本文も実際に
+# 更新されていた(Toro確認)。日時タグだけ外すと本文更新がすり抜ける
+# ので、フィード比較は日時系タグ(pubDate/published/updated/dc:date)
+# を外す代わりに本文タグ(content:encoded/content、無ければ
+# description/summary)を取り込む。本文だけ直した更新も検知でき、
+# 差分表示に変更行が出る。
+DATE_LINE_RE = re.compile(
+    r"^(?:\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}.*"
+    r"|(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun),\s.*"
+    r"|\d{4}/\d{2}/\d{2}(?:\s.*)?)$")
+
+
+def _feed_body_text(item: str) -> list[str]:
+    """Item body lines: full content if present, else excerpt."""
+    for tag in ("content:encoded", "content", "description", "summary"):
+        m = re.search(rf"<{tag}[^>]*>(.*?)</{tag}>", item, flags=re.S | re.I)
+        if not m:
+            continue
+        raw = m.group(1)
+        cdata = re.fullmatch(r"\s*<!\[CDATA\[(.*?)\]\]>\s*", raw, flags=re.S)
+        if cdata:
+            raw = cdata.group(1)
+        raw = html.unescape(raw)
+        raw = re.sub(r"<!--.*?-->", "", raw, flags=re.S)
+        raw = re.sub(r"<(script|style|noscript)\b.*?</\1>", "", raw, flags=re.S | re.I)
+        raw = re.sub(r"<br\s*/?>|</(p|div|li|h[1-6]|tr|blockquote)>", "\n", raw, flags=re.I)
+        text = html.unescape(re.sub(r"<[^>]+>", " ", raw))
+        lines = [re.sub(r"\s+", " ", l).strip() for l in text.splitlines()]
+        lines = [l for l in lines if len(l) >= 2]
+        if lines:
+            # state保存上限(20000字)に収まるよう1記事3000字まで。
+            out, total = [], 0
+            for l in lines:
+                if total + len(l) > 3000:
+                    break
+                out.append(l)
+                total += len(l)
+            return out
+    return []
+
+
 def extract(body: str, is_feed: bool) -> str:
-    """Feed: item titles/links/dates only. HTML: visible text lines only."""
+    """Feed: titles/links + body text (dates excluded). HTML: visible text."""
     if is_feed:
         items = re.findall(r"<(?:item|entry)\b.*?</(?:item|entry)>", body, flags=re.S|re.I)
         lines=[]
-        for it in items[:20]:
-            for tag in ("title","link","guid","pubDate","published","updated","dc:date"):
+        for i, it in enumerate(items[:20]):
+            for tag in ("title","link","guid","id"):
                 m=re.search(rf"<{tag}[^>]*>(.*?)</{tag}>",it,flags=re.S|re.I)
                 if m: lines.append(re.sub(r"\s+"," ",html.unescape(re.sub(r"<[^>]+>","",m.group(1)))).strip())
             m=re.search(r'<link[^>]+href="([^"]+)"',it)
             if m: lines.append(m.group(1))
+            # 本文は最新5記事まで(古い記事の本文修正は追わない)。
+            if i < 5:
+                lines.extend(_feed_body_text(it))
         if lines: return "\n".join(lines)
     text=re.sub(r"<!--.*?-->","",body,flags=re.S)
     text=re.sub(r"<(script|style|noscript)\b.*?</\1>","",text,flags=re.S|re.I)
@@ -174,7 +220,14 @@ def check(site: dict, prev: dict, now: str) -> dict:
         else:
             body, headers = fetch(site["url"], prev)
             if body is None:  # 304 Not Modified
-                return entry
+                if prev.get("basis"):
+                    return entry
+                # basis未記録のまま304だと、RSS宣言を一度も確認できず
+                # HTML判定のまま固定されてしまう。条件なしで取り直して
+                # 発見を済ませる(この取り直しはbasisが付くまでの1回だけ)。
+                body, headers = fetch(site["url"], {})
+                if body is None:
+                    return entry
             found = discover_feed(body, site["url"])
             if found:
                 basis, is_feed = "feed", True
@@ -221,13 +274,29 @@ def check(site: dict, prev: dict, now: str) -> dict:
             and all(strip_volatile(line) == ""
                     for line in prev_text.splitlines()
                     if line not in set(text.splitlines()))))
+    # 日時タグを外して本文を取り込んだ直後も、旧stateの日時行入り・
+    # 本文なしテキストと食い違ってフィード判定サイトが一斉に誤更新に
+    # なる。旧テキストの日時行以外の全行が新テキストに残っていて、
+    # 最新記事のタイトル(先頭行)も同じなら移行とみなす。新規投稿が
+    # 同じrunに重なれば先頭行が変わるので通常どおり更新として拾う。
+    # 移行runと重なった本文だけの修正は1回見送りになる。
+    _old_lines = [line for line in prev_text.splitlines()
+                  if not DATE_LINE_RE.match(line)]
+    _new_lines = text.splitlines()
+    date_migration = bool(prev_text) and is_feed and bool(_old_lines) and (
+        _old_lines == _new_lines
+        or (all(line in set(_new_lines) for line in _old_lines)
+            and _new_lines and _old_lines[0] == _new_lines[0]))
     if (prev.get("hash") and prev["hash"] != new_hash and prev.get("text")
             and basis == prev_basis
-            and not charset_migration and not counter_migration):
+            and not charset_migration and not counter_migration
+            and not date_migration):
         entry["updated_at"] = now
         old=set(prev["text"].splitlines()); new=text.splitlines()
         added=[l for l in new if l not in old][:5]
-        entry["diff"] = (added[0] if is_feed and added else " / ".join(added))[:140]  # RSSはタイトル行だけ表示
+        # フィードは先頭の変更行から3行まで(新規投稿ならタイトル、
+        # 本文修正なら変更された本文行が出る)。
+        entry["diff"] = " / ".join(added[:3] if is_feed else added)[:240]
     entry.setdefault("updated_at", None)
     entry["hash"] = new_hash
     entry["text"] = text[:20000]
