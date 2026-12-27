@@ -93,7 +93,8 @@ def strip_volatile(text: str) -> str:
     for pattern in VOLATILE_PATTERNS:
         text = re.sub(pattern, "", text, flags=re.I)
     lines = [re.sub(r"\s+", " ", line).strip() for line in text.splitlines()]
-    return "\n".join(line for line in lines if line)
+    return "\n".join(line for line in lines
+                     if line and not is_attr_residue(line))
 
 
 # 2026-12-26追加: ココログRSS1.0は内容が変わらなくても再発行で
@@ -110,6 +111,22 @@ DATE_LINE_RE = re.compile(
     r"|\d{4}/\d{2}/\d{2}(?:\s.*)?)$")
 
 
+# 2026-12-27追加: 属性値の中に ">" を含むタグ(WordPressのimg等)は
+# <[^>]+> では途中で切れて、残りの属性(data-large-file=... srcset=...)
+# が本文行として漏れる。12-27 03:57のくるまや軽便鉄道の差分がそれで、
+# 属性だけの変化でも更新扱いになる。引用符の中の ">" を跨げる形にする。
+TAG_RE = re.compile(r"<(?:[^>\"']|\"[^\"]*\"|\'[^\']*\')*>")
+
+# 旧stateに漏れた属性残骸行の判定(移行比較と差分表示の除外用)。
+ATTR_RESIDUE_RE = re.compile(
+    r'(?:data-[\w-]+|srcset|src|class|alt|width|height)="')
+
+def is_attr_residue(line: str) -> bool:
+    return (len(ATTR_RESIDUE_RE.findall(line)) >= 2
+            and bool(re.search(r"srcset=|data-|wp-image|\.(?:jpe?g|png|gif|webp)",
+                               line, flags=re.I)))
+
+
 def _feed_body_text(item: str) -> list[str]:
     """Item body lines: full content if present, else excerpt."""
     for tag in ("content:encoded", "content", "description", "summary"):
@@ -124,7 +141,7 @@ def _feed_body_text(item: str) -> list[str]:
         raw = re.sub(r"<!--.*?-->", "", raw, flags=re.S)
         raw = re.sub(r"<(script|style|noscript)\b.*?</\1>", "", raw, flags=re.S | re.I)
         raw = re.sub(r"<br\s*/?>|</(p|div|li|h[1-6]|tr|blockquote)>", "\n", raw, flags=re.I)
-        text = html.unescape(re.sub(r"<[^>]+>", " ", raw))
+        text = html.unescape(TAG_RE.sub(" ", raw))
         lines = [re.sub(r"\s+", " ", l).strip() for l in text.splitlines()]
         lines = [l for l in lines if len(l) >= 2]
         if lines:
@@ -147,7 +164,7 @@ def extract(body: str, is_feed: bool) -> str:
         for i, it in enumerate(items[:20]):
             for tag in ("title","link","guid","id"):
                 m=re.search(rf"<{tag}[^>]*>(.*?)</{tag}>",it,flags=re.S|re.I)
-                if m: lines.append(re.sub(r"\s+"," ",html.unescape(re.sub(r"<[^>]+>","",m.group(1)))).strip())
+                if m: lines.append(re.sub(r"\s+"," ",html.unescape(TAG_RE.sub("",m.group(1)))).strip())
             m=re.search(r'<link[^>]+href="([^"]+)"',it)
             if m: lines.append(m.group(1))
             # 本文は最新5記事まで(古い記事の本文修正は追わない)。
@@ -157,7 +174,7 @@ def extract(body: str, is_feed: bool) -> str:
     text=re.sub(r"<!--.*?-->","",body,flags=re.S)
     text=re.sub(r"<(script|style|noscript)\b.*?</\1>","",text,flags=re.S|re.I)
     text=re.sub(r"<br\s*/?>|</(p|div|li|h[1-6]|tr)>","\n",text,flags=re.I)
-    text=html.unescape(re.sub(r"<[^>]+>"," ",text))
+    text=html.unescape(TAG_RE.sub(" ",text))
     lines=[re.sub(r"\s+"," ",l).strip() for l in text.splitlines()]
     return "\n".join(l for l in lines if len(l)>=2)
 
@@ -314,6 +331,12 @@ def check(site: dict, prev: dict, now: str) -> dict:
     # 旧stateがエラー本文で上書きされていた場合、正常ページへの
     # 復旧自体は更新ではない。誤って付いたupdated_at/diffも消す。
     # 復旧runと重なった本物の更新は1回見送りになる。
+    # 属性残骸行だけが旧stateから消えた場合は移行として扱う。
+    # 旧stateが新形式で上書きされれば自然にno-opになるので、
+    # 全サイト一度成功したらこの正規化は消してよい。
+    prev_norm = "\n".join(line for line in prev_text.splitlines()
+                          if not is_attr_residue(line))
+    attr_migration = prev_norm == text and prev_text != text
     error_body_migration = not is_feed and is_error_body(prev_text)
     if error_body_migration:
         entry["updated_at"] = None
@@ -322,15 +345,17 @@ def check(site: dict, prev: dict, now: str) -> dict:
             and basis == prev_basis
             and not charset_migration
             and not date_migration
-            and not error_body_migration):
+            and not error_body_migration
+            and not attr_migration):
         entry["updated_at"] = now
-        old=set(prev["text"].splitlines()); new=text.splitlines()
+        old=set(prev_norm.splitlines()); new=text.splitlines()
         added=[l for l in new if l not in old][:5]
         # フィードは先頭の変更行から3行まで(新規投稿ならタイトル、
         # 本文修正なら変更された本文行が出る)。URLやid行は表示に
         # 入れない(パーセントエンコードされた長いURLが枠を突き破る)。
         shown = [l for l in added
-                 if not re.match(r"(?:https?://|tag:)", l)]
+                 if not re.match(r"(?:https?://|tag:)", l)
+                 and not is_attr_residue(l)]
         entry["diff"] = " / ".join(shown[:3] if is_feed else shown)[:240]
     entry.setdefault("updated_at", None)
     entry["hash"] = new_hash
