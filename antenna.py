@@ -92,7 +92,8 @@ def is_error_body(text: str) -> bool:
 def strip_volatile(text: str) -> str:
     for pattern in VOLATILE_PATTERNS:
         text = re.sub(pattern, "", text, flags=re.I)
-    lines = [re.sub(r"\s+", " ", line).strip() for line in text.splitlines()]
+    lines = [strip_tag_fragment(re.sub(r"\s+", " ", line).strip())
+             for line in text.splitlines()]
     return "\n".join(line for line in lines
                      if line and not is_attr_residue(line))
 
@@ -105,19 +106,28 @@ def strip_volatile(text: str) -> str:
 # を外す代わりに本文タグ(content:encoded/content、無ければ
 # description/summary)を取り込む。本文だけ直した更新も検知でき、
 # 差分表示に変更行が出る。
-DATE_LINE_RE = re.compile(
-    r"^(?:\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}.*"
-    r"|(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun),\s.*"
-    r"|\d{4}/\d{2}/\d{2}(?:\s.*)?)$")
 
 
 # 2026-12-27追加: 属性値の中に ">" を含むタグ(WordPressのimg等)は
 # <[^>]+> では途中で切れて、残りの属性(data-large-file=... srcset=...)
 # が本文行として漏れる。12-27 03:57のくるまや軽便鉄道の差分がそれで、
 # 属性だけの変化でも更新扱いになる。引用符の中の ">" を跨げる形にする。
-TAG_RE = re.compile(r"<(?:[^>\"']|\"[^\"]*\"|\'[^\']*\')*>")
+# 同日10:18のrun(この版の初回)では別の形が漏れた:
+#   <TD width="120""> / <a href="...ef30""> / <a href="..." _blank"="">
+# 属性の後に余分な引用符がある壊れたタグで、引用符対応にした分
+# 逆にマッチしなくなっていた。対応の取れない引用符1文字も
+# タグの一部として許す。
+TAG_RE = re.compile(r"<(?:[^>\"']|\"[^\"]*\"|\'[^\']*\'|[\"'])*>")
 
-# 旧stateに漏れた属性残骸行の判定(移行比較と差分表示の除外用)。
+# 行頭の壊れたタグ断片(余分な引用符を含む形だけ)。
+# 断片の後ろの本文は本物なので、行ごと落とさず断片だけ外す。
+TAG_FRAGMENT_RE = re.compile(r'^(?:<[^>]*""[^>]*>\s*)+')
+
+
+def strip_tag_fragment(line: str) -> str:
+    return TAG_FRAGMENT_RE.sub("", line).strip()
+
+# 属性残骸行の判定(抽出と差分表示の除外用)。
 ATTR_RESIDUE_RE = re.compile(
     r'(?:data-[\w-]+|srcset|src|class|alt|width|height)="')
 
@@ -302,51 +312,14 @@ def check(site: dict, prev: dict, now: str) -> dict:
         text = re.sub(pattern, "", text, flags=re.S)
     text = strip_volatile(text)
     new_hash = digest(text)
-    # 過渡的な移行ガードは役目が終わったら順次消す。
-    # - カウンタ移行ガードは2026-12-26に削除済み(旧stateに
-    #   カウンタ入りテキストが残っていないことを確認)。
-    # - charset移行ガード: 文字化けテキストが残る2サイト
-    #   (ローカル駅の坪庭/燿銘堂、取得エラー継続中)が一度
-    #   正常取得できたら削除してよい。
-    # - 日時/本文移行ガード: フィード判定サイト全件が本文版で
-    #   一度成功したら削除してよい。
-    # 旧テキストに置換文字があり新テキストに無ければ移行とみなし、
-    # updated_at/diffは据え置いてhash/textだけ更新する。
-    charset_migration = ("\ufffd" in (prev.get("text") or "")
-                         and "\ufffd" not in text)
+    # 移行ガードは持たない(2026-12-27決定)。抽出方法を変えた回は
+    # 一部サイトが誤更新表示になるが、次の更新で上書きされる。
+    # basis切替(HTML->RSS等)だけは判定材料自体が変わるため常設で
+    # 比較対象から外す。
     prev_text = prev.get("text") or ""
-    # 日時タグを外して本文を取り込んだ直後も、旧stateの日時行入り・
-    # 本文なしテキストと食い違ってフィード判定サイトが一斉に誤更新に
-    # なる。旧テキストの日時行以外の全行が新テキストに残っていて、
-    # 最新記事のタイトル(先頭行)も同じなら移行とみなす。新規投稿が
-    # 同じrunに重なれば先頭行が変わるので通常どおり更新として拾う。
-    # 移行runと重なった本文だけの修正は1回見送りになる。
-    _old_lines = [line for line in prev_text.splitlines()
-                  if not DATE_LINE_RE.match(line)]
-    _new_lines = text.splitlines()
-    date_migration = bool(prev_text) and is_feed and bool(_old_lines) and (
-        _old_lines == _new_lines
-        or (all(line in set(_new_lines) for line in _old_lines)
-            and _new_lines and _old_lines[0] == _new_lines[0]))
-    # 旧stateがエラー本文で上書きされていた場合、正常ページへの
-    # 復旧自体は更新ではない。誤って付いたupdated_at/diffも消す。
-    # 復旧runと重なった本物の更新は1回見送りになる。
-    # 属性残骸行だけが旧stateから消えた場合は移行として扱う。
-    # 旧stateが新形式で上書きされれば自然にno-opになるので、
-    # 全サイト一度成功したらこの正規化は消してよい。
-    prev_norm = "\n".join(line for line in prev_text.splitlines()
-                          if not is_attr_residue(line))
-    attr_migration = prev_norm == text and prev_text != text
-    error_body_migration = not is_feed and is_error_body(prev_text)
-    if error_body_migration:
-        entry["updated_at"] = None
-        entry["diff"] = ""
+    prev_norm = prev_text
     if (prev.get("hash") and prev["hash"] != new_hash and prev.get("text")
-            and basis == prev_basis
-            and not charset_migration
-            and not date_migration
-            and not error_body_migration
-            and not attr_migration):
+            and basis == prev_basis):
         entry["updated_at"] = now
         old=set(prev_norm.splitlines()); new=text.splitlines()
         added=[l for l in new if l not in old][:5]
